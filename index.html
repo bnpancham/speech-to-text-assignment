@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speech to Text</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+<style>
+  :root {
+    --bg: #eceff2; --surface: #ffffff; --ink: #1b2733; --muted: #66737f; --line: #d5dbe1;
+    --accent: #1f5e8c; --accent-ink: #ffffff; --rec: #cf3a2e; --soft: #e3edf4;
+    --font: "IBM Plex Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151b21; --surface: #1d252d; --ink: #e8edf1; --muted: #93a0ac; --line: #313c47;
+            --accent: #6fb1dd; --accent-ink: #0f1a22; --rec: #ef6a5e; --soft: #25323d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--font); }
+  header { padding: 28px clamp(16px, 4vw, 48px) 8px; }
+  h1 { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); max-width: 60ch; }
+  main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px;
+         padding: 16px clamp(16px, 4vw, 48px) 48px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  h2 { margin: 0 0 14px; font-size: 1.05rem; font-weight: 600; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+  select, input[type=text], input[type=search], textarea {
+    width: 100%; font: inherit; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  textarea { min-height: 180px; resize: vertical; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line);
+           background: var(--surface); color: var(--ink); padding: 7px 12px; }
+  button:hover { background: var(--soft); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.primary:hover { filter: brightness(1.08); }
+  button.danger { color: var(--rec); }
+  button:disabled { opacity: .5; cursor: default; }
+
+  .rec-row { display: flex; gap: 12px; align-items: center; margin: 16px 0; }
+  #recBtn { display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; font-weight: 500; }
+  #recBtn .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--rec); }
+  #recBtn.live { background: var(--rec); border-color: var(--rec); color: #fff; }
+  #recBtn.live .dot { background: #fff; border-radius: 2px; }
+  .meter { flex: 1; height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .08s linear; }
+  #status { font-size: .85rem; color: var(--muted); min-height: 1.3em; }
+
+  .live-text { min-height: 220px; padding: 16px; border-radius: 8px; background: var(--bg);
+               font-size: 1.35rem; line-height: 1.6; border: 1px solid var(--line); overflow-wrap: anywhere; }
+  .live-text .partial { color: var(--muted); }
+  .live-text.empty { color: var(--muted); font-size: 1rem; }
+
+  .toolbar { display: flex; gap: 10px; margin-bottom: 14px; }
+  .toolbar input { flex: 1; }
+  .item { border-top: 1px solid var(--line); padding: 14px 0; }
+  .item:first-of-type { border-top: 0; }
+  .item h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+  .meta { font-size: .8rem; color: var(--muted); margin: 2px 0 6px; }
+  .item p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere;
+            display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .item p.open { display: block; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions button { padding: 4px 10px; font-size: .85rem; }
+  .empty-state { color: var(--muted); padding: 24px 0; }
+  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; color: var(--muted); font-size: .85rem; }
+
+  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink);
+           width: min(560px, 92vw); padding: 20px; }
+  dialog::backdrop { background: rgba(10, 18, 26, .55); }
+  dialog form { display: grid; gap: 12px; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+           padding: 10px 16px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #toast.show { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Speech to Text</h1>
+  <p>Speak in Hindi, English, or a mix of both. Your words appear as you talk, and each session is saved to your history.</p>
+</header>
+
+<main>
+  <section aria-labelledby="rec-h">
+    <h2 id="rec-h">Live transcription</h2>
+    <label for="mode">Language mode</label>
+    <select id="mode">
+      <option value="hinglish">Hindi + English (Roman script)</option>
+      <option value="hinglish_devanagari">Hindi + English (Devanagari for Hindi)</option>
+      <option value="auto">Auto-detect one language</option>
+      <option value="en">English only</option>
+      <option value="hi">Hindi only</option>
+    </select>
+    <div class="rec-row">
+      <button id="recBtn" class="primary"><span class="dot"></span><span id="recLabel">Start recording</span></button>
+      <div class="meter" aria-hidden="true"><i id="level"></i></div>
+    </div>
+    <div id="status" role="status"></div>
+    <div id="live" class="live-text empty" aria-live="polite">Your transcript will appear here.</div>
+  </section>
+
+  <section aria-labelledby="hist-h">
+    <h2 id="hist-h">History</h2>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Search titles and text" aria-label="Search transcriptions">
+      <button id="newBtn">New entry</button>
+    </div>
+    <div id="list"></div>
+    <div class="pager">
+      <span id="count"></span>
+      <span><button id="prev">Previous</button> <button id="next">Next</button></span>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h2 id="dlgTitle">Edit transcription</h2>
+    <div><label for="fTitle">Title</label><input type="text" id="fTitle" maxlength="200" required></div>
+    <div><label for="fText">Text</label><textarea id="fText"></textarea></div>
+    <div class="row">
+      <button type="button" id="cancel">Cancel</button>
+      <button type="submit" class="primary">Save changes</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const PAGE = 8;
+let offset = 0, total = 0, editingId = null, searchTimer;
+
+// ---------- helpers
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2200); }
+async function api(path, opts = {}) {
+  const r = await fetch("/api" + path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  return r.status === 204 ? null : r.json();
+}
+const fmtDate = (s) => new Date(s).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+const MODE_NAMES = { hinglish: "Hindi + English", hinglish_devanagari: "Hindi + English", auto: "Auto", en: "English", hi: "Hindi" };
+
+// ---------- history (CRUD)
+async function loadList() {
+  const q = $("search").value.trim();
+  const data = await api(`/transcriptions?limit=${PAGE}&offset=${offset}` + (q ? `&q=${encodeURIComponent(q)}` : ""));
+  total = data.total;
+  const list = $("list"); list.replaceChildren();
+  if (!data.items.length) {
+    const d = document.createElement("div"); d.className = "empty-state";
+    d.textContent = q ? "Nothing matches that search." : "No transcriptions yet. Press Start recording and say something.";
+    list.append(d);
+  }
+  for (const t of data.items) list.append(renderItem(t));
+  $("count").textContent = total ? `${offset + 1}–${Math.min(offset + PAGE, total)} of ${total}` : "";
+  $("prev").disabled = offset === 0;
+  $("next").disabled = offset + PAGE >= total;
+}
+function renderItem(t) {
+  const el = document.createElement("article"); el.className = "item";
+  const h = document.createElement("h3"); h.textContent = t.title;
+  const m = document.createElement("div"); m.className = "meta";
+  m.textContent = [fmtDate(t.created_at), t.duration_seconds ? t.duration_seconds + " s" : null, MODE_NAMES[t.language] || t.language].filter(Boolean).join(", ");
+  const p = document.createElement("p"); p.textContent = t.text || "(empty)";
+  p.onclick = () => p.classList.toggle("open"); p.style.cursor = "pointer";
+  const a = document.createElement("div"); a.className = "actions";
+  const mk = (label, fn, cls) => { const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; a.append(b); };
+  mk("Edit", () => openDialog(t));
+  mk("Copy", async () => { await navigator.clipboard.writeText(t.text); toast("Copied"); });
+  mk("Delete", async () => {
+    if (!confirm(`Delete "${t.title}"?`)) return;
+    await api(`/transcriptions/${t.id}`, { method: "DELETE" });
+    if (offset >= total - 1 && offset > 0) offset -= PAGE;
+    toast("Deleted"); loadList();
+  }, "danger");
+  el.append(h, m, p, a);
+  return el;
+}
+function openDialog(t) {
+  editingId = t ? t.id : null;
+  $("dlgTitle").textContent = t ? "Edit transcription" : "New entry";
+  $("fTitle").value = t ? t.title : ""; $("fText").value = t ? t.text : "";
+  $("dlg").showModal();
+}
+$("newBtn").onclick = () => openDialog(null);
+$("cancel").onclick = () => $("dlg").close();
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const body = JSON.stringify({ title: $("fTitle").value.trim() || "Untitled", text: $("fText").value });
+  try {
+    if (editingId) await api(`/transcriptions/${editingId}`, { method: "PUT", body });
+    else await api("/transcriptions", { method: "POST", body });
+    $("dlg").close(); toast("Saved"); loadList();
+  } catch (err) { toast("Could not save: " + err.message); }
+};
+$("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { offset = 0; loadList(); }, 250); };
+$("prev").onclick = () => { offset = Math.max(0, offset - PAGE); loadList(); };
+$("next").onclick = () => { offset += PAGE; loadList(); };
+
+// ---------- live recording
+let ws, ctx, stream, node, recording = false, finals = [], partial = "";
+function renderLive() {
+  const el = $("live");
+  el.replaceChildren();
+  if (!finals.length && !partial) { el.className = "live-text empty"; el.textContent = recording ? "Listening..." : "Your transcript will appear here."; return; }
+  el.className = "live-text";
+  el.append(document.createTextNode(finals.join(" ")));
+  if (partial) { const s = document.createElement("span"); s.className = "partial"; s.textContent = (finals.length ? " " : "") + partial; el.append(s); }
+}
+function setRecUI(on) {
+  recording = on;
+  $("recBtn").classList.toggle("live", on);
+  $("recLabel").textContent = on ? "Stop and save" : "Start recording";
+  $("mode").disabled = on;
+}
+async function start() {
+  finals = []; partial = ""; renderLive();
+  $("status").textContent = "Requesting microphone...";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  } catch { $("status").textContent = "Microphone access was blocked. Allow it in your browser's site settings and try again."; return; }
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws/transcribe?mode=${$("mode").value}`);
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "partial") partial = m.text;
+    else if (m.type === "final") { finals.push(m.text); partial = ""; }
+    else if (m.type === "saved") {
+      $("status").textContent = m.id ? "Saved to history." : "No speech detected, nothing saved.";
+      ws.close(); offset = 0; loadList(); return;
+    }
+    renderLive();
+  };
+  ws.onerror = () => { $("status").textContent = "Connection lost. Check that the server is running."; };
+  await new Promise((res, rej) => { ws.onopen = res; setTimeout(rej, 8000); }).catch(() => {});
+  if (ws.readyState !== WebSocket.OPEN) { $("status").textContent = "Could not reach the server."; stream.getTracks().forEach(t => t.stop()); return; }
+
+  ctx = new AudioContext();
+  await ctx.audioWorklet.addModule("/static/pcm-worklet.js");
+  const src = ctx.createMediaStreamSource(stream);
+  node = new AudioWorkletNode(ctx, "pcm-processor");
+  node.port.onmessage = (e) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(e.data);
+    const s = new Int16Array(e.data); let sum = 0;
+    for (let i = 0; i < s.length; i += 4) sum += (s[i] / 32768) ** 2;
+    $("level").style.width = Math.min(100, Math.sqrt(sum / (s.length / 4)) * 400) + "%";
+  };
+  src.connect(node);
+  setRecUI(true); renderLive();
+  $("status").textContent = "Listening. Pause briefly to finish a sentence.";
+}
+function stop() {
+  setRecUI(false);
+  node && node.disconnect(); ctx && ctx.close(); stream && stream.getTracks().forEach(t => t.stop());
+  $("level").style.width = "0";
+  $("status").textContent = "Finishing up...";
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "stop" }));
+}
+$("recBtn").onclick = () => (recording ? stop() : start());
+
+renderLive(); loadList();
+</script>
+</body>
+</html>
